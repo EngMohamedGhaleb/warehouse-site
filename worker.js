@@ -59,7 +59,7 @@ export function parseRows(rows) {
   return { map, total, ignored, errors };
 }
 
-export async function onRequest({ request: req, env }) {
+async function handle(req, env) {
   ENV = env;
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/api\/?/, "").split("/");
@@ -188,3 +188,5 @@ export async function onRequest({ request: req, env }) {
     return json({ error: e.message || "خطأ غير متوقع" }, 400);
   }
 }
+
+export default { fetch: handle };
