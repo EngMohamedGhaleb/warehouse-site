@@ -1,0 +1,68 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>المستودعات</title><link rel="stylesheet" href="/style.css"></head><body>
+<header><div class="wrap bar"><a href="#/" id="site" class="brand">المستودعات</a><span id="upd" class="muted"></span></div></header>
+<main class="wrap" id="app"></main><dialog id="dlg"></dialog>
+<script>
+const $=s=>document.querySelector(s),app=$("#app");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=d=>d?new Date(d).toLocaleString("ar-SA-u-ca-gregory-nu-latn",{dateStyle:"medium",timeStyle:"short"}):"لم يتم التحديث بعد";
+let db,W,f;
+const sum=p=>p.inv.n+p.inv.c+p.inv.u;
+const qv=n=>n>0?`<b>${n}</b>`:`<span class="na">غير متوفر</span>`;
+const thumb=p=>p.imgs[0]?`<img loading="lazy" src="/api/img/${p.imgs[0]}" alt="">`:`<div class="noimg">بدون صورة</div>`;
+const inv=(p,b)=>`<div class="inv ${b?"big":""}">${[["جديد","n"],["نظيف","c"],["مستعمل","u"]].map(([l,k])=>`<div><span>${l}</span>${qv(p.inv[k])}</div>`).join("")}</div>`;
+const catName=p=>W.cats.find(c=>c.id===p.cat)?.name||"";
+
+async function init(){
+  $("#dlg").onclick=e=>{if(e.target.id==="dlg")e.target.close()};
+  try{db=await(await fetch("/api/db")).json()}catch{app.innerHTML='<p class="err">تعذر تحميل البيانات</p>';return}
+  $("#site").textContent=db.site;document.title=db.site;route();
+}
+addEventListener("hashchange",()=>db&&route());
+function route(){const m=location.hash.match(/^#\/w\/(\w+)/);W=m&&db.whs.find(w=>w.id===m[1]);W?wpage():home();scrollTo(0,0)}
+
+function home(){
+  $("#upd").textContent="";
+  app.innerHTML=db.whs.length?`<h2>المستودعات</h2><div class="grid">${db.whs.map(w=>{const c=w.prods.find(p=>p.imgs[0]);return `<a class="card" href="#/w/${w.id}">${c?thumb(c):'<div class="noimg">📦</div>'}<div class="pad"><h3>${esc(w.name)}</h3><span class="muted">${w.prods.length} صنف · ${w.cats.length} مجموعة</span></div></a>`}).join("")}</div>`:'<p class="muted">لا توجد مستودعات بعد.</p>';
+}
+
+function wpage(){
+  f={q:"",cat:"",st:"",lim:48};
+  $("#upd").textContent="آخر تحديث للكميات: "+fmt(W.updated);
+  app.innerHTML=`<p><a href="#/">‹ كل المستودعات</a></p><h2>${esc(W.name)}</h2>
+  <div class="tools"><input id="q" type="search" placeholder="ابحث بالاسم أو الكود"><select id="st"><option value="">كل الحالات</option><option value="n">جديد</option><option value="c">نظيف</option><option value="u">مستعمل</option><option value="a">المتوفر فقط</option></select></div>
+  <div class="chips" id="chips"></div><div id="res"></div>`;
+  $("#q").oninput=e=>{f.q=e.target.value;f.lim=48;list()};
+  $("#st").onchange=e=>{f.st=e.target.value;f.lim=48;list()};
+  list();
+}
+
+function list(){
+  const q=f.q.trim().toLowerCase();
+  $("#chips").innerHTML=[["","الكل",W.prods.length],...W.cats.map(c=>[c.id,c.name,W.prods.filter(p=>p.cat===c.id).length])].map(([id,n,k])=>`<button class="chip ${f.cat===id?"on":""}" data-c="${id}">${esc(n)} <small>${k}</small></button>`).join("");
+  $("#chips").onclick=e=>{const b=e.target.closest("[data-c]");if(b){f.cat=b.dataset.c;f.lim=48;list()}};
+  const r=W.prods.filter(p=>(!q||p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q))&&(!f.cat||p.cat===f.cat)&&(!f.st||(f.st==="a"?sum(p)>0:p.inv[f.st]>0)));
+  $("#res").innerHTML=r.length?`<div class="grid">${r.slice(0,f.lim).map(p=>`<div class="card pcard" data-p="${p.id}">${thumb(p)}<div class="pad"><h3>${esc(p.name)}</h3><div class="code">${esc(p.code)}</div><small>${esc(catName(p))}</small>${inv(p)}</div></div>`).join("")}</div>${r.length>f.lim?`<p class="c"><button id="more">عرض المزيد (${r.length-f.lim})</button></p>`:""}`:'<p class="muted">لا توجد نتائج مطابقة.</p>';
+  $("#res").onclick=e=>{
+    if(e.target.closest("#more")){f.lim+=48;list();return}
+    const c=e.target.closest("[data-p]");if(c)open(W.prods.find(p=>p.id===c.dataset.p));
+  };
+}
+
+function open(p){
+  let i=0;const d=$("#dlg"),n=p.imgs.length;
+  const go=k=>{i=(i+k+n)%n;draw()};
+  function draw(){
+    d.innerHTML=`<button class="x" id="x">✕</button>${n?`<div class="main"><img id="big" src="/api/img/${p.imgs[i]}" alt="">${n>1?'<button class="nav l" id="nx">‹</button><button class="nav r" id="pv">›</button>':""}</div>${n>1?`<div class="thumbs">${p.imgs.map((m,k)=>`<img data-k="${k}" class="${k===i?"on":""}" src="/api/img/${m}" alt="">`).join("")}</div>`:""}`:'<div class="noimg big">بدون صورة</div>'}<div class="pad"><h2>${esc(p.name)}</h2><div class="code">${esc(p.code)}</div><p class="muted">${esc(catName(p)||"بدون مجموعة")}</p>${inv(p,1)}</div><div class="lb" id="lb" hidden><img src="${n?"/api/img/"+p.imgs[i]:""}" alt=""></div>`;
+    $("#x").onclick=()=>d.close();
+    if(n){
+      $("#big").onclick=()=>$("#lb").hidden=false;
+      $("#lb").onclick=()=>$("#lb").hidden=true;
+      d.querySelectorAll("[data-k]").forEach(t=>t.onclick=()=>{i=+t.dataset.k;draw()});
+      if(n>1){$("#nx").onclick=()=>go(1);$("#pv").onclick=()=>go(-1)}
+    }
+  }
+  d.onkeydown=e=>{if(n>1&&e.key==="ArrowLeft")go(1);if(n>1&&e.key==="ArrowRight")go(-1)};
+  draw();d.showModal();
+}
+init();
+</script></body></html>

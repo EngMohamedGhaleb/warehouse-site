@@ -1,0 +1,139 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>لوحة الإدارة</title><link rel="stylesheet" href="/style.css"><style>#dlg{padding:18px}</style></head><body>
+<header><div class="wrap bar"><b>لوحة الإدارة</b><span><a href="/">عرض الموقع</a> <button id="out" hidden>خروج</button></span></div></header>
+<main class="wrap" id="app"></main><dialog id="dlg"></dialog>
+<script>
+const $=s=>document.querySelector(s),app=$("#app"),dlg=$("#dlg");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=d=>d?new Date(d).toLocaleString("ar-SA-u-ca-gregory-nu-latn",{dateStyle:"medium",timeStyle:"short"}):"لم يتم بعد";
+let tok=localStorage.tok||"",db,wid=localStorage.wid||"",tab=localStorage.tab||"whs";
+const W=()=>db.whs.find(w=>w.id===wid);
+const TABS={whs:"المستودعات",cats:"المجموعات",prods:"الأصناف",upd:"تحديث المخزون",log:"السجل"};
+
+async function api(p,o={}){
+  const r=await fetch("/api/"+p,{...o,headers:{...o.headers,authorization:"Bearer "+tok}});
+  const d=await r.json().catch(()=>({}));
+  if(r.status===401){tok="";localStorage.removeItem("tok");login();throw new Error(d.error||"غير مصرح")}
+  if(!r.ok)throw new Error(d.error||"خطأ");return d;
+}
+const act=async o=>{try{await api("admin",{method:"POST",body:JSON.stringify(o)});await load()}catch(e){alert(e.message)}};
+async function load(){db=await(await fetch("/api/db")).json();if(!W())wid=db.whs[0]?.id||"";show()}
+$("#out").onclick=()=>{tok="";localStorage.removeItem("tok");login()};
+
+function login(){
+  $("#out").hidden=true;
+  app.innerHTML='<form class="login card pad" id="lf"><h2>تسجيل دخول المدير</h2><input type="password" id="pw" placeholder="كلمة المرور" autofocus><button class="pri">دخول</button><p class="err" id="le"></p></form>';
+  $("#lf").onsubmit=async e=>{e.preventDefault();
+    const r=await fetch("/api/login",{method:"POST",body:JSON.stringify({password:$("#pw").value})});
+    const d=await r.json();if(!r.ok)return $("#le").textContent=d.error;
+    tok=d.token;localStorage.tok=tok;load()};
+}
+
+function show(){
+  $("#out").hidden=false;
+  app.innerHTML=`<div class="tools"><select id="ws">${db.whs.map(w=>`<option value="${w.id}" ${w.id===wid?"selected":""}>${esc(w.name)}</option>`).join("")||"<option>— أنشئ مستودعاً —</option>"}</select></div><div class="tabs">${Object.entries(TABS).map(([k,v])=>`<button class="chip ${k===tab?"on":""}" data-t="${k}">${v}</button>`).join("")}</div><div id="main"></div>`;
+  $("#ws").onchange=e=>{wid=e.target.value;localStorage.wid=wid;show()};
+  app.querySelector(".tabs").onclick=e=>{const t=e.target.dataset.t;if(t){tab=t;localStorage.tab=t;show()}};
+  if(!W()&&tab!=="whs"&&tab!=="log")return $("#main").innerHTML='<p class="muted">أنشئ مستودعاً أولاً من تبويب «المستودعات».</p>';
+  ({whs:vWhs,cats:vCats,prods:vProds,upd:vUpd,log:vLog})[tab]();
+}
+
+function vWhs(){
+  $("#main").innerHTML=`<div class="card pad"><h3>اسم الموقع</h3><div class="row"><input id="sn" value="${esc(db.site)}"><button id="sb">حفظ</button></div></div>
+  <div class="card pad"><h3>المستودعات</h3><div class="row"><input id="nw" placeholder="اسم مستودع جديد"><button class="pri" id="aw">إنشاء</button></div>
+  <table>${db.whs.map(w=>`<tr><td>${esc(w.name)}</td><td>${w.prods.length} صنف</td><td class="r"><button data-a="open" data-i="${w.id}">فتح</button><button data-a="ren" data-i="${w.id}">تعديل</button><button class="del" data-a="del" data-i="${w.id}">حذف</button></td></tr>`).join("")}</table></div>`;
+  $("#sb").onclick=()=>act({op:"site",name:$("#sn").value});
+  $("#aw").onclick=()=>$("#nw").value.trim()&&act({op:"whAdd",name:$("#nw").value});
+  $("#main").onclick=e=>{const b=e.target.closest("[data-a]");if(!b)return;const w=db.whs.find(x=>x.id===b.dataset.i);
+    if(b.dataset.a==="open"){wid=w.id;localStorage.wid=wid;tab="prods";localStorage.tab=tab;show()}
+    else if(b.dataset.a==="ren"){const n=prompt("الاسم الجديد",w.name);n&&act({op:"whRename",wh:w.id,name:n})}
+    else if(confirm(`حذف المستودع «${w.name}» بكل أصنافه وصوره؟`))act({op:"whDel",wh:w.id})};
+}
+
+function vCats(){
+  const w=W();
+  $("#main").innerHTML=`<div class="card pad"><h3>مجموعات «${esc(w.name)}»</h3><div class="row"><input id="nc" placeholder="اسم مجموعة جديدة"><button class="pri" id="ac">إضافة</button></div>
+  <table>${w.cats.map(c=>`<tr><td>${esc(c.name)}</td><td>${w.prods.filter(p=>p.cat===c.id).length} صنف</td><td class="r"><button data-a="ren" data-i="${c.id}">تعديل</button><button class="del" data-a="del" data-i="${c.id}">حذف</button></td></tr>`).join("")}</table></div>`;
+  $("#ac").onclick=()=>$("#nc").value.trim()&&act({op:"catAdd",wh:w.id,name:$("#nc").value});
+  $("#main").onclick=e=>{const b=e.target.closest("[data-a]");if(!b)return;
+    const c=w.cats.find(x=>x.id===b.dataset.i),n=w.prods.filter(p=>p.cat===c.id).length;
+    if(b.dataset.a==="ren"){const v=prompt("الاسم الجديد",c.name);v&&act({op:"catRename",wh:w.id,id:c.id,name:v})}
+    else if(!n||confirm(`المجموعة مرتبطة بـ ${n} صنف وسيصبحون بلا مجموعة. متابعة الحذف؟`))act({op:"catDel",wh:w.id,id:c.id})};
+}
+
+function vProds(){
+  const w=W();let q="";
+  $("#main").innerHTML='<div class="row"><input id="sq" type="search" placeholder="بحث بالاسم أو الكود"><button class="pri" id="ap">+ إضافة صنف</button></div><div id="pl"></div>';
+  const cn=id=>w.cats.find(c=>c.id===id)?.name||"بدون مجموعة";
+  const draw=()=>{const s=q.trim().toLowerCase(),r=w.prods.filter(p=>!s||p.name.toLowerCase().includes(s)||p.code.toLowerCase().includes(s));
+    $("#pl").innerHTML=`<p class="muted">${r.length} صنف${r.length>200?" — يُعرض أول 200، استخدم البحث":""}</p><table>${r.slice(0,200).map(p=>`<tr><td>${p.imgs[0]?`<img class="th" src="/api/img/${p.imgs[0]}" alt="">`:""}</td><td>${esc(p.name)}<br><small>${esc(p.code)} · ${esc(cn(p.cat))}</small></td><td><small>جديد ${p.inv.n} · نظيف ${p.inv.c} · مستعمل ${p.inv.u}</small></td><td class="r"><button data-a="e" data-i="${p.id}">تعديل</button><button class="del" data-a="d" data-i="${p.id}">حذف</button></td></tr>`).join("")}</table>`};
+  draw();
+  $("#sq").oninput=e=>{q=e.target.value;draw()};
+  $("#ap").onclick=()=>edit(w);
+  $("#pl").onclick=e=>{const b=e.target.closest("[data-a]");if(!b)return;const p=w.prods.find(x=>x.id===b.dataset.i);
+    if(b.dataset.a==="e")edit(w,p);else if(confirm(`حذف «${p.name}» وصوره؟`))act({op:"prodDel",wh:w.id,id:p.id})};
+}
+
+async function shrink(f){
+  const bm=await createImageBitmap(f),k=Math.min(1,1400/Math.max(bm.width,bm.height));
+  const c=document.createElement("canvas");c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
+  c.getContext("2d").drawImage(bm,0,0,c.width,c.height);
+  return new Promise(r=>c.toBlob(r,"image/jpeg",.82));
+}
+
+function edit(w,p={}){
+  let imgs=[...(p.imgs||[])];
+  dlg.innerHTML=`<h3>${p.id?"تعديل صنف":"إضافة صنف"}</h3>
+  <label>اسم الصنف<input id="pn" value="${esc(p.name||"")}"></label>
+  <label>كود الصنف<input id="pc" dir="ltr" value="${esc(p.code||"")}"></label>
+  <label>المجموعة<select id="pg"><option value="">— بدون —</option>${w.cats.map(c=>`<option value="${c.id}" ${c.id===p.cat?"selected":""}>${esc(c.name)}</option>`).join("")}</select></label>
+  <div>الصور (الأولى هي الرئيسية)</div><div id="im" class="imgs"></div>
+  <input id="fi" type="file" accept="image/*" multiple><p class="err" id="pe"></p>
+  <div class="row"><button class="pri" id="sv">حفظ</button><button id="cx">إلغاء</button></div>`;
+  const dr=()=>{$("#im").innerHTML=imgs.map((m,i)=>`<div class="im"><img src="/api/img/${m}" alt="">${i?"":"<b>★</b>"}<div><button data-m="s" data-i="${i}" title="رئيسية">★</button><button data-m="e" data-i="${i}" title="تقديم">→</button><button data-m="l" data-i="${i}" title="تأخير">←</button><button class="del" data-m="x" data-i="${i}" title="حذف">✕</button></div></div>`).join("")};
+  $("#im").onclick=e=>{const b=e.target.closest("[data-m]");if(!b)return;const i=+b.dataset.i,m=b.dataset.m;
+    if(m==="x")imgs.splice(i,1);
+    else if(m==="s")imgs.unshift(imgs.splice(i,1)[0]);
+    else{const j=m==="e"?i-1:i+1;if(j>=0&&j<imgs.length){const t=imgs[i];imgs[i]=imgs[j];imgs[j]=t}}
+    dr()};
+  $("#fi").onchange=async e=>{const pe=$("#pe");pe.textContent="جارٍ رفع الصور…";
+    try{for(const f of e.target.files){const b=await shrink(f);const r=await api("upload",{method:"POST",headers:{"content-type":"image/jpeg"},body:b});imgs.push(r.id)}pe.textContent=""}
+    catch(x){pe.textContent=x.message}
+    e.target.value="";dr()};
+  $("#sv").onclick=async()=>{try{
+    await api("admin",{method:"POST",body:JSON.stringify({op:"prodSave",wh:w.id,id:p.id,name:$("#pn").value,code:$("#pc").value,cat:$("#pg").value,images:imgs})});
+    dlg.close();await load()}catch(x){$("#pe").textContent=x.message}};
+  $("#cx").onclick=()=>dlg.close();
+  dr();dlg.showModal();
+}
+
+function vUpd(){
+  const w=W();
+  $("#main").innerHTML=`<div class="card pad"><h3>تحديث المخزون — ${esc(w.name)}</h3><p class="muted">آخر تحديث ناجح: ${fmt(w.updated)}</p>
+  <p>تُقرأ الأعمدة: رمز السلعة، المستودعات، كمية الرصيد. تُحتسب حالات «جديد / نظيف / مستعمل» فقط ويُهمل الباقي. الأصناف غير الموجودة في التقرير تصبح كمياتها صفراً.</p>
+  <div class="row"><input type="file" id="xf" accept=".xlsx,.xls"><button class="pri" id="go">بدء التحديث</button></div><div id="rs"></div></div>`;
+  const run=async c=>{
+    const f=$("#xf").files[0],rs=$("#rs");
+    if(!f)return rs.innerHTML='<p class="err">اختر ملف Excel أولاً</p>';
+    rs.textContent="جارٍ المعالجة…";
+    try{
+      const r=await api(`excel?wh=${w.id}&commit=${c}&name=${encodeURIComponent(f.name)}`,{method:"POST",body:f});
+      if(!r.ok){rs.innerHTML=`<p class="err"><b>لم يتم التحديث.</b> أصلح الأخطاء التالية ثم أعد المحاولة (بقيت البيانات السابقة كما هي):</p><ul>${r.errors.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;return}
+      rs.innerHTML=`<p class="${c?"ok":""}"><b>${c?"✔ تم التحديث بنجاح":"ملخص قبل الاعتماد"}</b></p><table>
+      <tr><td>الصفوف المقروءة</td><td>${r.rows}</td></tr><tr><td>صفوف مهملة (حالات أخرى)</td><td>${r.ignored}</td></tr>
+      <tr><td>أصناف مطابقة</td><td>${r.matched}</td></tr><tr><td>أصناف تغيّرت كمياتها</td><td>${r.updated}</td></tr>
+      <tr><td>أصناف لم تظهر في التقرير (صفر)</td><td>${r.absent}</td></tr><tr><td>أكواد غير مسجلة في المستودع</td><td>${r.unknownCount}</td></tr></table>
+      ${r.unknown.length?`<details><summary>عرض الأكواد غير المسجلة</summary><p class="codes">${r.unknown.map(esc).join("، ")}</p></details>`:""}
+      ${c?`<p class="muted">وقت التحديث: ${fmt(new Date())}</p>`:'<p><button class="pri" id="ok">اعتماد التحديث</button></p>'}`;
+      if(c)db=await(await fetch("/api/db")).json();else $("#ok").onclick=()=>run(1);
+    }catch(e){rs.innerHTML=`<p class="err">${esc(e.message)}</p>`}
+  };
+  $("#go").onclick=()=>run(0);
+}
+
+async function vLog(){
+  try{const l=await api("log");
+  $("#main").innerHTML=`<div class="card pad"><table><tr><th>التاريخ</th><th>المستودع</th><th>الملف</th><th>صفوف</th><th>مطابقة</th><th>محدّثة</th><th>غير مسجلة</th><th>الحالة</th></tr>${l.map(x=>`<tr><td>${fmt(x.at)}</td><td>${esc(x.wh)}</td><td>${esc(x.file)}</td><td>${x.rows}</td><td>${x.matched}</td><td>${x.updated}</td><td>${x.unknown}</td><td class="${x.status==="نجح"?"ok":"err"}">${x.status}</td></tr>`).join("")||'<tr><td class="muted">لا توجد عمليات بعد</td></tr>'}</table></div>`}catch{}
+}
+
+tok?load():login();
+</script></body></html>
