@@ -12,9 +12,16 @@ const thumb=p=>p.imgs[0]?`<img loading="lazy" src="/api/img/${p.imgs[0]}" alt=""
 const inv=(p,b)=>`<div class="inv ${b?"big":""}">${[["جديد","n"],["نظيف","c"],["مستعمل","u"]].map(([l,k])=>`<div><span>${l}</span>${qv(p.inv[k])}</div>`).join("")}</div>`;
 const catName=p=>W.cats.find(c=>c.id===p.cat)?.name||"";
 
+const fail=m=>{app.innerHTML=`<div class="card pad"><h3 class="err">تعذر تحميل البيانات</h3><p>${esc(m)}</p><p class="muted">تأكد من نشر المشروع عبر Git أو Netlify CLI (وليس السحب والإفلات)، ومن تثبيت الحزم، ثم أعد النشر.</p></div>`};
+addEventListener("error",e=>fail("خطأ في الصفحة: "+e.message));
 async function init(){
   $("#dlg").onclick=e=>{if(e.target.id==="dlg")e.target.close()};
-  try{db=await(await fetch("/api/db")).json()}catch{app.innerHTML='<p class="err">تعذر تحميل البيانات</p>';return}
+  try{
+    const r=await fetch("/api/db"),t=await r.text();let d;
+    try{d=JSON.parse(t)}catch{throw new Error("الخادم لم يُرجع بيانات صالحة (HTTP "+r.status+"). الدالة /api غير منشورة.")}
+    if(!r.ok||!Array.isArray(d.whs))throw new Error(d.error||"استجابة غير متوقعة من الخادم");
+    db=d;
+  }catch(e){return fail(e.message)}
   $("#site").textContent=db.site;document.title=db.site;route();
 }
 addEventListener("hashchange",()=>db&&route());
@@ -22,7 +29,7 @@ function route(){const m=location.hash.match(/^#\/w\/(\w+)(\/cats)?/);W=m&&db.wh
 
 function home(){
   $("#upd").textContent="";
-  app.innerHTML=db.whs.length?`<h2>المستودعات</h2><div class="grid">${db.whs.map(w=>{const c=w.prods.find(p=>p.imgs[0]);return `<a class="card" href="#/w/${w.id}">${c?thumb(c):'<div class="noimg">📦</div>'}<div class="pad"><h3>${esc(w.name)}</h3><span class="muted">${w.prods.length} صنف · ${w.cats.length} مجموعة</span></div></a>`}).join("")}</div>`:'<p class="muted">لا توجد مستودعات بعد.</p>';
+  app.innerHTML=db.whs.length?`<h2>المستودعات</h2><div class="grid">${db.whs.map(w=>{const c=w.prods.find(p=>p.imgs[0]);return `<a class="card" href="#/w/${w.id}">${c?thumb(c):'<div class="noimg">📦</div>'}<div class="pad"><h3>${esc(w.name)}</h3><span class="muted">${w.prods.length} صنف · ${w.cats.length} مجموعة</span></div></a>`}).join("")}</div>`:'<div class="card pad"><h3>لا توجد بيانات حالياً</h3><p class="muted">سيتم عرض المستودعات هنا فور إضافتها.</p></div>';
 }
 
 function cpage(){

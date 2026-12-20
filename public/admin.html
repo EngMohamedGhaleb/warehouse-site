@@ -1,5 +1,5 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>لوحة الإدارة</title><link rel="stylesheet" href="/style.css"><style>#dlg{padding:18px}</style></head><body>
-<header><div class="wrap bar"><b>لوحة الإدارة</b><span><a href="/">عرض الموقع</a> <button id="out" hidden>خروج</button></span></div></header>
+<header><div class="wrap bar"><b>لوحة الإدارة</b><span><a href="/" target="_blank">معاينة واجهة المستخدم</a> <button id="out" hidden>خروج</button></span></div></header>
 <main class="wrap" id="app"></main><dialog id="dlg"></dialog>
 <script>
 const $=s=>document.querySelector(s),app=$("#app"),dlg=$("#dlg");
@@ -16,7 +16,15 @@ async function api(p,o={}){
   if(!r.ok)throw new Error(d.error||"خطأ");return d;
 }
 const act=async o=>{try{await api("admin",{method:"POST",body:JSON.stringify(o)});await load()}catch(e){alert(e.message)}};
-async function load(){db=await(await fetch("/api/db")).json();if(!W())wid=db.whs[0]?.id||"";show()}
+async function load(){
+  try{
+    const r=await fetch("/api/db"),t=await r.text();let d;
+    try{d=JSON.parse(t)}catch{throw new Error("الدالة /api غير منشورة (HTTP "+r.status+"). انشر المشروع عبر Git أو Netlify CLI.")}
+    if(!r.ok||!Array.isArray(d.whs))throw new Error(d.error||"استجابة غير متوقعة");
+    db=d;
+  }catch(e){app.innerHTML=`<div class="card pad"><h3 class="err">تعذر تحميل البيانات</h3><p>${esc(e.message)}</p></div>`;return}
+  if(!W())wid=db.whs[0]?.id||"";show()}
+addEventListener("error",e=>{app.innerHTML+=`<p class="err">خطأ: ${esc(e.message)}</p>`});
 $("#out").onclick=()=>{tok="";localStorage.removeItem("tok");login()};
 
 function login(){
@@ -38,7 +46,8 @@ function show(){
 }
 
 function vWhs(){
-  $("#main").innerHTML=`<div class="card pad"><h3>اسم الموقع</h3><div class="row"><input id="sn" value="${esc(db.site)}"><button id="sb">حفظ</button></div></div>
+  $("#main").innerHTML=`<div class="card pad"><h3>رابط المستخدمين</h3><p class="muted">شارك هذا الرابط فقط (عرض بلا تعديل):</p><div class="row"><input readonly dir="ltr" value="${location.origin}/"><button onclick="navigator.clipboard.writeText(location.origin+'/');this.textContent='تم النسخ'">نسخ</button></div></div>
+  <div class="card pad"><h3>اسم الموقع</h3><div class="row"><input id="sn" value="${esc(db.site)}"><button id="sb">حفظ</button></div></div>
   <div class="card pad"><h3>المستودعات</h3><p class="muted">${db.whs.length} مستودع · ${db.whs.reduce((a,w)=>a+w.prods.length,0)} صنف · ${db.whs.reduce((a,w)=>a+w.prods.reduce((x,p)=>x+p.imgs.length,0),0)} صورة</p><div class="row"><input id="nw" placeholder="اسم مستودع جديد"><button class="pri" id="aw">إنشاء</button></div>
   <table>${db.whs.map(w=>`<tr><td>${esc(w.name)}</td><td>${w.prods.length} صنف</td><td class="r"><button data-a="open" data-i="${w.id}">فتح</button><button data-a="ren" data-i="${w.id}">تعديل</button><button class="del" data-a="del" data-i="${w.id}">حذف</button></td></tr>`).join("")}</table></div>`;
   $("#sb").onclick=()=>act({op:"site",name:$("#sn").value});
