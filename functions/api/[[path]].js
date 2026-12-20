@@ -1,18 +1,19 @@
-import { getStore } from "@netlify/blobs";
-import XLSX from "xlsx";
-import crypto from "node:crypto";
+import * as XLSX from "xlsx";
 
-export const config = { path: "/api/*" };
-
-const PASS = () => process.env.ADMIN_PASSWORD;
-const SECRET = () => process.env.SESSION_SECRET || "s:" + PASS();
-const sign = (t) => crypto.createHmac("sha256", SECRET()).update(t).digest("hex");
-const mkToken = () => { const e = String(Date.now() + 7 * 864e5); return e + "." + sign(e); };
-const okToken = (t) => {
+let ENV = {};
+const enc = new TextEncoder();
+const PASS = () => ENV.ADMIN_PASSWORD;
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+const sign = async (t) => {
+  const k = await crypto.subtle.importKey("raw", enc.encode(ENV.SESSION_SECRET || "s:" + PASS()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", k, enc.encode(t)));
+};
+const same = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+const mkToken = async () => { const e = String(Date.now() + 7 * 864e5); return e + "." + (await sign(e)); };
+const okToken = async (t) => {
   const [e, s] = (t || "").split(".");
   if (!PASS() || !e || !s || Date.now() > +e) return false;
-  const a = Buffer.from(s), b = Buffer.from(sign(e));
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  return same(s, await sign(e));
 };
 const json = (d, status = 200) =>
   new Response(JSON.stringify(d), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -22,7 +23,7 @@ const IMG = /^[a-f0-9]{12}$/;
 // ---- قراءة ملف Excel: رمز السلعة + المستودعات + كمية الرصيد ----
 const nz = (s) => String(s).replace(/\s+/g, " ").trim().replace(/ة/g, "ه").replace(/[أإآ]/g, "ا");
 function parseXlsx(buf) {
-  const wb = XLSX.read(buf, { type: "buffer" });
+  const wb = XLSX.read(buf, { type: "array" });
   const ws = wb.Sheets["Query Report"] || wb.Sheets[wb.SheetNames[0]];
   if (!ws) throw new Error("الملف لا يحتوي على ورقة عمل");
   return parseRows(XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" }));
@@ -58,11 +59,20 @@ export function parseRows(rows) {
   return { map, total, ignored, errors };
 }
 
-export default async (req) => {
+export async function onRequest({ request: req, env }) {
+  ENV = env;
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/api\/?/, "").split("/");
   const r = path[0];
-  const s = getStore({ name: "wh", consistency: "strong" });
+  if (!env.WH) return json({ error: "لم يتم ربط مخزن KV باسم WH في إعدادات المشروع" }, 500);
+  const kv = env.WH;
+  const s = {
+    get: (k) => kv.get(k, "json"),
+    setJSON: (k, v) => kv.put(k, JSON.stringify(v)),
+    set: (k, v, o) => kv.put(k, v, { metadata: o?.metadata }),
+    delete: (k) => kv.delete(k),
+    getWithMetadata: async (k) => { const x = await kv.getWithMetadata(k, "arrayBuffer"); return x.value ? { data: x.value, metadata: x.metadata } : null; },
+  };
   const load = async () => (await s.get("db", { type: "json" })) || { site: "المستودعات", whs: [], log: [] };
   try {
     // ---- عام ----
@@ -80,13 +90,13 @@ export default async (req) => {
     }
     if (r === "login" && req.method === "POST") {
       const b = await req.json();
-      if (PASS() && b.password === PASS()) return json({ token: mkToken() });
+      if (PASS() && b.password === PASS()) return json({ token: await mkToken() });
       return json({ error: PASS() ? "كلمة المرور غير صحيحة" : "لم يتم ضبط ADMIN_PASSWORD في Netlify" }, 401);
     }
 
     // ---- المدير فقط ----
     const tok = (req.headers.get("authorization") || "").replace("Bearer ", "");
-    if (!okToken(tok)) return json({ error: "غير مصرح — سجّل الدخول" }, 401);
+    if (!(await okToken(tok))) return json({ error: "غير مصرح — سجّل الدخول" }, 401);
     const db = await load();
     const save = () => s.setJSON("db", db);
 
@@ -108,9 +118,9 @@ export default async (req) => {
       const name = url.searchParams.get("name") || "file.xlsx";
       const commit = url.searchParams.get("commit") === "1";
       if (!/\.xlsx?$/i.test(name)) throw new Error("يُسمح بملفات Excel فقط (xlsx / xls)");
-      const buf = Buffer.from(await req.arrayBuffer());
+      const buf = new Uint8Array(await req.arrayBuffer());
       if (!buf.length || buf.length > 5 * 1024 * 1024) throw new Error("حجم الملف غير مقبول (الحد 5MB)");
-      const sig = buf.subarray(0, 2).toString("hex");
+      const sig = hex(buf.subarray(0, 2));
       if (sig !== "504b" && sig !== "d0cf") throw new Error("الملف ليس بصيغة Excel صالحة");
       const P = parseXlsx(buf);
       const log = { id: uid(), wh: wh.name, file: name, rows: P.total, at: new Date().toISOString() };
@@ -177,4 +187,4 @@ export default async (req) => {
   } catch (e) {
     return json({ error: e.message || "خطأ غير متوقع" }, 400);
   }
-};
+}

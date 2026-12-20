@@ -19,7 +19,7 @@ const act=async o=>{try{await api("admin",{method:"POST",body:JSON.stringify(o)}
 async function load(){
   try{
     const r=await fetch("/api/db"),t=await r.text();let d;
-    try{d=JSON.parse(t)}catch{throw new Error("الدالة /api غير منشورة (HTTP "+r.status+"). انشر المشروع عبر Git أو Netlify CLI.")}
+    try{d=JSON.parse(t)}catch{throw new Error("الدالة /api غير منشورة (HTTP "+r.status+"). تأكد من ربط KV وإعادة النشر.")}
     if(!r.ok||!Array.isArray(d.whs))throw new Error(d.error||"استجابة غير متوقعة");
     db=d;
   }catch(e){app.innerHTML=`<div class="card pad"><h3 class="err">تعذر تحميل البيانات</h3><p>${esc(e.message)}</p></div>`;return}

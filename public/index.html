@@ -12,7 +12,7 @@ const thumb=p=>p.imgs[0]?`<img loading="lazy" src="/api/img/${p.imgs[0]}" alt=""
 const inv=(p,b)=>`<div class="inv ${b?"big":""}">${[["جديد","n"],["نظيف","c"],["مستعمل","u"]].map(([l,k])=>`<div><span>${l}</span>${qv(p.inv[k])}</div>`).join("")}</div>`;
 const catName=p=>W.cats.find(c=>c.id===p.cat)?.name||"";
 
-const fail=m=>{app.innerHTML=`<div class="card pad"><h3 class="err">تعذر تحميل البيانات</h3><p>${esc(m)}</p><p class="muted">تأكد من نشر المشروع عبر Git أو Netlify CLI (وليس السحب والإفلات)، ومن تثبيت الحزم، ثم أعد النشر.</p></div>`};
+const fail=m=>{app.innerHTML=`<div class="card pad"><h3 class="err">تعذر تحميل البيانات</h3><p>${esc(m)}</p><p class="muted">تأكد من ربط مخزن KV باسم WH وضبط ADMIN_PASSWORD ثم أعد النشر.</p></div>`};
 addEventListener("error",e=>fail("خطأ في الصفحة: "+e.message));
 async function init(){
   $("#dlg").onclick=e=>{if(e.target.id==="dlg")e.target.close()};
