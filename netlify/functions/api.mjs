@@ -25,7 +25,9 @@ function parseXlsx(buf) {
   const wb = XLSX.read(buf, { type: "buffer" });
   const ws = wb.Sheets["Query Report"] || wb.Sheets[wb.SheetNames[0]];
   if (!ws) throw new Error("الملف لا يحتوي على ورقة عمل");
-  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+  return parseRows(XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" }));
+}
+export function parseRows(rows) {
   const hi = rows.findIndex((r) => r.some((c) => nz(c) === nz("رمز السلعة")));
   if (hi < 0) throw new Error("لم يتم العثور على عمود «رمز السلعة»");
   const h = rows[hi].map(nz);
@@ -155,13 +157,14 @@ export default async (req) => {
           const code = String(b.code || "").trim(), name = String(b.name || "").trim();
           if (!code || !name) throw new Error("اسم الصنف وكوده مطلوبان");
           if (wh.prods.some((p) => p.id !== b.id && p.code.toUpperCase() === code.toUpperCase())) throw new Error("كود الصنف مستخدم مسبقاً في هذا المستودع");
+          const desc = String(b.desc || "").trim().slice(0, 500);
           const imgs = (b.images || []).filter((x) => IMG.test(x));
           const cat = wh.cats.some((c) => c.id === b.cat) ? b.cat : null;
           const p = b.id && wh.prods.find((x) => x.id === b.id);
           if (p) {
             for (const i of p.imgs) if (!imgs.includes(i)) await s.delete("img:" + i);
-            Object.assign(p, { code, name, cat, imgs });
-          } else wh.prods.push({ id: uid(), code, name, cat, imgs, inv: { n: 0, c: 0, u: 0 } });
+            Object.assign(p, { code, name, cat, imgs, desc });
+          } else wh.prods.push({ id: uid(), code, name, cat, imgs, desc, inv: { n: 0, c: 0, u: 0 } });
           break;
         }
         case "prodDel": { need(); const p = wh.prods.find((x) => x.id === b.id); if (p) { await delImgs(p); wh.prods = wh.prods.filter((x) => x !== p); } break; }

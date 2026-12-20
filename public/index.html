@@ -18,17 +18,23 @@ async function init(){
   $("#site").textContent=db.site;document.title=db.site;route();
 }
 addEventListener("hashchange",()=>db&&route());
-function route(){const m=location.hash.match(/^#\/w\/(\w+)/);W=m&&db.whs.find(w=>w.id===m[1]);W?wpage():home();scrollTo(0,0)}
+function route(){const m=location.hash.match(/^#\/w\/(\w+)(\/cats)?/);W=m&&db.whs.find(w=>w.id===m[1]);W?(m[2]?cpage():wpage()):home();scrollTo(0,0)}
 
 function home(){
   $("#upd").textContent="";
   app.innerHTML=db.whs.length?`<h2>المستودعات</h2><div class="grid">${db.whs.map(w=>{const c=w.prods.find(p=>p.imgs[0]);return `<a class="card" href="#/w/${w.id}">${c?thumb(c):'<div class="noimg">📦</div>'}<div class="pad"><h3>${esc(w.name)}</h3><span class="muted">${w.prods.length} صنف · ${w.cats.length} مجموعة</span></div></a>`}).join("")}</div>`:'<p class="muted">لا توجد مستودعات بعد.</p>';
 }
 
-function wpage(){
+function cpage(){
+  $("#upd").textContent="آخر تحديث للكميات: "+fmt(W.updated);
+  const n=id=>W.prods.filter(p=>p.cat===id).length;
+  app.innerHTML=`<p><a href="#/w/${W.id}">‹ ${esc(W.name)}</a></p><h2>المجموعات</h2><div class="grid">${W.cats.map(c=>{const p=W.prods.find(x=>x.cat===c.id&&x.imgs[0]);return `<div class="card" data-c="${c.id}">${p?thumb(p):'<div class="noimg">📁</div>'}<div class="pad"><h3>${esc(c.name)}</h3><span class="muted">${n(c.id)} صنف</span></div></div>`}).join("")||'<p class="muted">لا توجد مجموعات.</p>'}</div>`;
+  app.onclick=e=>{const c=e.target.closest("[data-c]");if(c){location.hash="#/w/"+W.id;setTimeout(()=>{f.cat=c.dataset.c;list()},0)}};
+}
+function wpage(){app.onclick=null;
   f={q:"",cat:"",st:"",lim:48};
   $("#upd").textContent="آخر تحديث للكميات: "+fmt(W.updated);
-  app.innerHTML=`<p><a href="#/">‹ كل المستودعات</a></p><h2>${esc(W.name)}</h2>
+  app.innerHTML=`<p><a href="#/">‹ كل المستودعات</a> &nbsp;|&nbsp; <a href="#/w/${W.id}/cats">المجموعات</a></p><h2>${esc(W.name)}</h2>
   <div class="tools"><input id="q" type="search" placeholder="ابحث بالاسم أو الكود"><select id="st"><option value="">كل الحالات</option><option value="n">جديد</option><option value="c">نظيف</option><option value="u">مستعمل</option><option value="a">المتوفر فقط</option></select></div>
   <div class="chips" id="chips"></div><div id="res"></div>`;
   $("#q").oninput=e=>{f.q=e.target.value;f.lim=48;list()};
@@ -52,7 +58,7 @@ function open(p){
   let i=0;const d=$("#dlg"),n=p.imgs.length;
   const go=k=>{i=(i+k+n)%n;draw()};
   function draw(){
-    d.innerHTML=`<button class="x" id="x">✕</button>${n?`<div class="main"><img id="big" src="/api/img/${p.imgs[i]}" alt="">${n>1?'<button class="nav l" id="nx">‹</button><button class="nav r" id="pv">›</button>':""}</div>${n>1?`<div class="thumbs">${p.imgs.map((m,k)=>`<img data-k="${k}" class="${k===i?"on":""}" src="/api/img/${m}" alt="">`).join("")}</div>`:""}`:'<div class="noimg big">بدون صورة</div>'}<div class="pad"><h2>${esc(p.name)}</h2><div class="code">${esc(p.code)}</div><p class="muted">${esc(catName(p)||"بدون مجموعة")}</p>${inv(p,1)}</div><div class="lb" id="lb" hidden><img src="${n?"/api/img/"+p.imgs[i]:""}" alt=""></div>`;
+    d.innerHTML=`<button class="x" id="x">✕</button>${n?`<div class="main"><img id="big" src="/api/img/${p.imgs[i]}" alt="">${n>1?'<button class="nav l" id="nx">‹</button><button class="nav r" id="pv">›</button>':""}</div>${n>1?`<div class="thumbs">${p.imgs.map((m,k)=>`<img data-k="${k}" class="${k===i?"on":""}" src="/api/img/${m}" alt="">`).join("")}</div>`:""}`:'<div class="noimg big">بدون صورة</div>'}<div class="pad"><h2>${esc(p.name)}</h2><div class="code">${esc(p.code)}</div><p class="muted">${esc(catName(p)||"بدون مجموعة")}</p>${p.desc?`<p>${esc(p.desc)}</p>`:""}${inv(p,1)}</div><div class="lb" id="lb" hidden><img src="${n?"/api/img/"+p.imgs[i]:""}" alt=""></div>`;
     $("#x").onclick=()=>d.close();
     if(n){
       $("#big").onclick=()=>$("#lb").hidden=false;

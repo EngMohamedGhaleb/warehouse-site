@@ -39,7 +39,7 @@ function show(){
 
 function vWhs(){
   $("#main").innerHTML=`<div class="card pad"><h3>اسم الموقع</h3><div class="row"><input id="sn" value="${esc(db.site)}"><button id="sb">حفظ</button></div></div>
-  <div class="card pad"><h3>المستودعات</h3><div class="row"><input id="nw" placeholder="اسم مستودع جديد"><button class="pri" id="aw">إنشاء</button></div>
+  <div class="card pad"><h3>المستودعات</h3><p class="muted">${db.whs.length} مستودع · ${db.whs.reduce((a,w)=>a+w.prods.length,0)} صنف · ${db.whs.reduce((a,w)=>a+w.prods.reduce((x,p)=>x+p.imgs.length,0),0)} صورة</p><div class="row"><input id="nw" placeholder="اسم مستودع جديد"><button class="pri" id="aw">إنشاء</button></div>
   <table>${db.whs.map(w=>`<tr><td>${esc(w.name)}</td><td>${w.prods.length} صنف</td><td class="r"><button data-a="open" data-i="${w.id}">فتح</button><button data-a="ren" data-i="${w.id}">تعديل</button><button class="del" data-a="del" data-i="${w.id}">حذف</button></td></tr>`).join("")}</table></div>`;
   $("#sb").onclick=()=>act({op:"site",name:$("#sn").value});
   $("#aw").onclick=()=>$("#nw").value.trim()&&act({op:"whAdd",name:$("#nw").value});
@@ -86,6 +86,7 @@ function edit(w,p={}){
   <label>اسم الصنف<input id="pn" value="${esc(p.name||"")}"></label>
   <label>كود الصنف<input id="pc" dir="ltr" value="${esc(p.code||"")}"></label>
   <label>المجموعة<select id="pg"><option value="">— بدون —</option>${w.cats.map(c=>`<option value="${c.id}" ${c.id===p.cat?"selected":""}>${esc(c.name)}</option>`).join("")}</select></label>
+  <label>وصف (اختياري)<input id="pd" value="${esc(p.desc||"")}"></label>
   <div>الصور (الأولى هي الرئيسية)</div><div id="im" class="imgs"></div>
   <input id="fi" type="file" accept="image/*" multiple><p class="err" id="pe"></p>
   <div class="row"><button class="pri" id="sv">حفظ</button><button id="cx">إلغاء</button></div>`;
@@ -100,7 +101,7 @@ function edit(w,p={}){
     catch(x){pe.textContent=x.message}
     e.target.value="";dr()};
   $("#sv").onclick=async()=>{try{
-    await api("admin",{method:"POST",body:JSON.stringify({op:"prodSave",wh:w.id,id:p.id,name:$("#pn").value,code:$("#pc").value,cat:$("#pg").value,images:imgs})});
+    await api("admin",{method:"POST",body:JSON.stringify({op:"prodSave",wh:w.id,id:p.id,name:$("#pn").value,code:$("#pc").value,cat:$("#pg").value,desc:$("#pd").value,images:imgs})});
     dlg.close();await load()}catch(x){$("#pe").textContent=x.message}};
   $("#cx").onclick=()=>dlg.close();
   dr();dlg.showModal();
