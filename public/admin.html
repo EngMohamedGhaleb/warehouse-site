@@ -47,9 +47,11 @@ function show(){
 
 function vWhs(){
   $("#main").innerHTML=`<div class="card pad"><h3>رابط المستخدمين</h3><p class="muted">شارك هذا الرابط فقط (عرض بلا تعديل):</p><div class="row"><input readonly dir="ltr" value="${location.origin}/"><button onclick="navigator.clipboard.writeText(location.origin+'/');this.textContent='تم النسخ'">نسخ</button></div></div>
+  <div class="card pad"><h3>نسخة احتياطية</h3><p class="muted">تنزيل بيانات كل المستودعات (الأصناف والمجموعات والكميات) كملف، بدون الصور.</p><button id="bk">تنزيل النسخة</button></div>
   <div class="card pad"><h3>اسم الموقع</h3><div class="row"><input id="sn" value="${esc(db.site)}"><button id="sb">حفظ</button></div></div>
   <div class="card pad"><h3>المستودعات</h3><p class="muted">${db.whs.length} مستودع · ${db.whs.reduce((a,w)=>a+w.prods.length,0)} صنف · ${db.whs.reduce((a,w)=>a+w.prods.reduce((x,p)=>x+p.imgs.length,0),0)} صورة</p><div class="row"><input id="nw" placeholder="اسم مستودع جديد"><button class="pri" id="aw">إنشاء</button></div>
   <table>${db.whs.map(w=>`<tr><td>${esc(w.name)}</td><td>${w.prods.length} صنف</td><td class="r"><button data-a="open" data-i="${w.id}">فتح</button><button data-a="ren" data-i="${w.id}">تعديل</button><button class="del" data-a="del" data-i="${w.id}">حذف</button></td></tr>`).join("")}</table></div>`;
+  $("#bk").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,1)],{type:"application/json"}));a.download="backup-"+new Date().toISOString().slice(0,10)+".json";a.click()};
   $("#sb").onclick=()=>act({op:"site",name:$("#sn").value});
   $("#aw").onclick=()=>$("#nw").value.trim()&&act({op:"whAdd",name:$("#nw").value});
   $("#main").onclick=e=>{const b=e.target.closest("[data-a]");if(!b)return;const w=db.whs.find(x=>x.id===b.dataset.i);
@@ -118,20 +120,23 @@ function edit(w,p={}){
 
 function vUpd(){
   const w=W();
-  $("#main").innerHTML=`<div class="card pad"><h3>تحديث المخزون — ${esc(w.name)}</h3><p class="muted">آخر تحديث ناجح: ${fmt(w.updated)}</p>
+  $("#main").innerHTML=`<div class="card pad"><h3>تحديث المخزون من Excel</h3>
+  <p class="muted">آخر تحديث لـ «${esc(w.name)}»: ${fmt(w.updated)}</p>
+  <label>المستودع المراد تحديثه<select id="tg"><option value="all">كل المستودعات دفعة واحدة (${db.whs.length})</option>${db.whs.map(x=>`<option value="${x.id}" ${x.id===w.id?"":""}>${esc(x.name)} فقط</option>`).join("")}</select></label>
   <p>تُقرأ الأعمدة: رمز السلعة، المستودعات، كمية الرصيد. تُحتسب حالات «جديد / نظيف / مستعمل» فقط ويُهمل الباقي. الأصناف غير الموجودة في التقرير تصبح كمياتها صفراً.</p>
   <div class="row"><input type="file" id="xf" accept=".xlsx,.xls"><button class="pri" id="go">بدء التحديث</button></div><div id="rs"></div></div>`;
   const run=async c=>{
-    const f=$("#xf").files[0],rs=$("#rs");
+    const f=$("#xf").files[0],rs=$("#rs"),t=$("#tg").value;
     if(!f)return rs.innerHTML='<p class="err">اختر ملف Excel أولاً</p>';
     rs.textContent="جارٍ المعالجة…";
     try{
-      const r=await api(`excel?wh=${w.id}&commit=${c}&name=${encodeURIComponent(f.name)}`,{method:"POST",body:f});
+      const r=await api(`excel?wh=${t}&commit=${c}&name=${encodeURIComponent(f.name)}`,{method:"POST",body:f});
       if(!r.ok){rs.innerHTML=`<p class="err"><b>لم يتم التحديث.</b> أصلح الأخطاء التالية ثم أعد المحاولة (بقيت البيانات السابقة كما هي):</p><ul>${r.errors.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;return}
       rs.innerHTML=`<p class="${c?"ok":""}"><b>${c?"✔ تم التحديث بنجاح":"ملخص قبل الاعتماد"}</b></p><table>
       <tr><td>الصفوف المقروءة</td><td>${r.rows}</td></tr><tr><td>صفوف مهملة (حالات أخرى)</td><td>${r.ignored}</td></tr>
       <tr><td>أصناف مطابقة</td><td>${r.matched}</td></tr><tr><td>أصناف تغيّرت كمياتها</td><td>${r.updated}</td></tr>
-      <tr><td>أصناف لم تظهر في التقرير (صفر)</td><td>${r.absent}</td></tr><tr><td>أكواد غير مسجلة في المستودع</td><td>${r.unknownCount}</td></tr></table>
+      <tr><td>أصناف لم تظهر في التقرير (صفر)</td><td>${r.absent}</td></tr><tr><td>أكواد غير مسجلة في أي مستودع</td><td>${r.unknownCount}</td></tr></table>
+      <details open><summary>تفصيل المستودعات</summary><table>${r.perWh.map(x=>`<tr><td>${esc(x.name)}</td><td>مطابقة ${x.matched} من ${x.total}</td><td>تغيّر ${x.updated}</td></tr>`).join("")}</table></details>
       ${r.unknown.length?`<details><summary>عرض الأكواد غير المسجلة</summary><p class="codes">${r.unknown.map(esc).join("، ")}</p></details>`:""}
       ${c?`<p class="muted">وقت التحديث: ${fmt(new Date())}</p>`:'<p><button class="pri" id="ok">اعتماد التحديث</button></p>'}`;
       if(c)db=await(await fetch("/api/db")).json();else $("#ok").onclick=()=>run(1);

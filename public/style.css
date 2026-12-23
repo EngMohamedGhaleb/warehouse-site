@@ -47,3 +47,7 @@ dialog::backdrop{background:#000a}
 .lb{position:fixed;inset:0;background:#000e;display:flex;align-items:center;justify-content:center;z-index:5;cursor:zoom-out}.lb[hidden]{display:none}.lb img{max-width:100%;max-height:100%}
 label{display:block;margin-bottom:8px}label input,label select{width:100%;margin-top:2px}
 .imgs{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.im{width:104px;position:relative}.im img{width:104px;height:80px;object-fit:cover;border-radius:6px}.im b{position:absolute;top:2px;right:4px;color:#f5b301}.im div{display:flex;gap:2px;justify-content:center}.im button{padding:0 6px}
+.chips{flex-wrap:nowrap;overflow:hidden}.chip{flex:none;white-space:nowrap}
+.catsel{width:100%}
+#gq{flex:1 1 200px;max-width:440px}
+@media(max-width:600px){#gq{order:3;max-width:none;flex-basis:100%;margin-bottom:8px}}

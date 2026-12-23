@@ -113,8 +113,9 @@ async function handle(req, env) {
     }
 
     if (r === "excel" && req.method === "POST") {
-      const wh = db.whs.find((w) => w.id === url.searchParams.get("wh"));
-      if (!wh) throw new Error("المستودع غير موجود");
+      const all = url.searchParams.get("wh") === "all";
+      const targets = all ? db.whs : db.whs.filter((w) => w.id === url.searchParams.get("wh"));
+      if (!targets.length) throw new Error(all ? "لا توجد مستودعات للتحديث" : "المستودع غير موجود");
       const name = url.searchParams.get("name") || "file.xlsx";
       const commit = url.searchParams.get("commit") === "1";
       if (!/\.xlsx?$/i.test(name)) throw new Error("يُسمح بملفات Excel فقط (xlsx / xls)");
@@ -123,29 +124,38 @@ async function handle(req, env) {
       const sig = hex(buf.subarray(0, 2));
       if (sig !== "504b" && sig !== "d0cf") throw new Error("الملف ليس بصيغة Excel صالحة");
       const P = parseXlsx(buf);
-      const log = { id: uid(), wh: wh.name, file: name, rows: P.total, at: new Date().toISOString() };
+      const log = { id: uid(), wh: all ? "كل المستودعات" : targets[0].name, file: name, rows: P.total, at: new Date().toISOString() };
       if (P.errors.length) {
         db.log = [{ ...log, matched: 0, updated: 0, unknown: 0, status: "فشل" }, ...db.log].slice(0, 100);
         await save();
         return json({ ok: false, errors: P.errors.slice(0, 50) });
       }
-      const codes = new Set(wh.prods.map((p) => p.code.toUpperCase()));
+      const codes = new Set(targets.flatMap((w) => w.prods.map((p) => p.code.toUpperCase())));
       let matched = 0, updated = 0, absent = 0;
-      const next = wh.prods.map((p) => {
-        const o = P.map.get(p.code.toUpperCase());
-        o ? matched++ : absent++;
-        const n = o || { n: 0, c: 0, u: 0 };
-        if (n.n !== p.inv.n || n.c !== p.inv.c || n.u !== p.inv.u) updated++;
-        return n;
+      const plan = targets.map((w) => {
+        let m = 0, u = 0;
+        const next = w.prods.map((p) => {
+          const o = P.map.get(p.code.toUpperCase());
+          o ? m++ : absent++;
+          const n = o || { n: 0, c: 0, u: 0 };
+          if (n.n !== p.inv.n || n.c !== p.inv.c || n.u !== p.inv.u) u++;
+          return n;
+        });
+        matched += m; updated += u;
+        return { w, next, name: w.name, matched: m, updated: u, total: w.prods.length };
       });
       const unknown = [...P.map.keys()].filter((k) => !codes.has(k));
       if (commit) {
-        wh.prods.forEach((p, i) => (p.inv = next[i]));
-        wh.updated = new Date().toISOString();
+        const now = new Date().toISOString();
+        plan.forEach(({ w, next }) => { w.prods.forEach((p, i) => (p.inv = next[i])); w.updated = now; });
         db.log = [{ ...log, matched, updated, unknown: unknown.length, status: "نجح" }, ...db.log].slice(0, 100);
         await save();
       }
-      return json({ ok: true, rows: P.total, ignored: P.ignored, matched, updated, absent, unknownCount: unknown.length, unknown: unknown.slice(0, 300) });
+      return json({
+        ok: true, rows: P.total, ignored: P.ignored, matched, updated, absent,
+        unknownCount: unknown.length, unknown: unknown.slice(0, 300),
+        perWh: plan.map(({ name, matched, updated, total }) => ({ name, matched, updated, total })),
+      });
     }
 
     if (r === "admin" && req.method === "POST") {

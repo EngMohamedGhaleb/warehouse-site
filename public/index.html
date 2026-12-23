@@ -1,5 +1,5 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>المستودعات</title><link rel="stylesheet" href="/style.css"></head><body>
-<header><div class="wrap bar"><a href="#/" id="site" class="brand">المستودعات</a><span id="upd" class="muted"></span></div></header>
+<header><div class="wrap bar"><a href="#/" id="site" class="brand">المستودعات</a><input id="gq" type="search" placeholder="ابحث في كل المستودعات بالاسم أو الكود"><span id="upd" class="muted"></span></div></header>
 <main class="wrap" id="app"></main><dialog id="dlg"></dialog>
 <script>
 const $=s=>document.querySelector(s),app=$("#app");
@@ -10,7 +10,9 @@ const sum=p=>p.inv.n+p.inv.c+p.inv.u;
 const qv=n=>n>0?`<b>${n}</b>`:`<span class="na">غير متوفر</span>`;
 const thumb=p=>p.imgs[0]?`<img loading="lazy" src="/api/img/${p.imgs[0]}" alt="">`:`<div class="noimg">بدون صورة</div>`;
 const inv=(p,b)=>`<div class="inv ${b?"big":""}">${[["جديد","n"],["نظيف","c"],["مستعمل","u"]].map(([l,k])=>`<div><span>${l}</span>${qv(p.inv[k])}</div>`).join("")}</div>`;
-const catName=p=>W.cats.find(c=>c.id===p.cat)?.name||"";
+const catName=(p,w=W)=>w.cats.find(c=>c.id===p.cat)?.name||"";
+let S={st:"",lim:48};
+const allP=()=>db.whs.flatMap(w=>w.prods.map(p=>({p,w})));
 
 const fail=m=>{app.innerHTML=`<div class="card pad"><h3 class="err">تعذر تحميل البيانات</h3><p>${esc(m)}</p><p class="muted">تأكد من ربط مخزن KV باسم WH وضبط ADMIN_PASSWORD ثم أعد النشر.</p></div>`};
 addEventListener("error",e=>fail("خطأ في الصفحة: "+e.message));
@@ -22,11 +24,34 @@ async function init(){
     if(!r.ok||!Array.isArray(d.whs))throw new Error(d.error||"استجابة غير متوقعة من الخادم");
     db=d;
   }catch(e){return fail(e.message)}
-  $("#site").textContent=db.site;document.title=db.site;route();
+  $("#site").textContent=db.site;document.title=db.site;
+  $("#gq").oninput=()=>{const v=$("#gq").value.trim();if(v){if(location.hash!=="#/search"){S={st:"",lim:48};location.hash="#/search"}else{S.lim=48;slist()}}else if(location.hash==="#/search")location.hash="#/"};
+  addEventListener("resize",()=>{if(W&&$("#chips"))cats()});
+  route();
 }
 addEventListener("hashchange",()=>db&&route());
-function route(){const m=location.hash.match(/^#\/w\/(\w+)(\/cats)?/);W=m&&db.whs.find(w=>w.id===m[1]);W?(m[2]?cpage():wpage()):home();scrollTo(0,0)}
+function route(){
+  if(location.hash==="#/search"){W=null;spage();scrollTo(0,0);return}
+  $("#gq").value="";
+  const m=location.hash.match(/^#\/w\/(\w+)(\/cats)?/);W=m&&db.whs.find(w=>w.id===m[1]);W?(m[2]?cpage():wpage()):home();scrollTo(0,0)}
 
+function spage(){
+  app.onclick=null;$("#upd").textContent="";
+  app.innerHTML=`<p><a href="#/">‹ كل المستودعات</a></p><h2>نتائج البحث في كل المستودعات</h2><div class="tools"><select id="st"><option value="">كل الحالات</option><option value="n">جديد</option><option value="c">نظيف</option><option value="u">مستعمل</option><option value="a">المتوفر فقط</option></select></div><div id="res"></div>`;
+  $("#st").value=S.st;$("#st").onchange=e=>{S.st=e.target.value;S.lim=48;slist()};
+  slist();
+}
+function slist(){
+  const q=$("#gq").value.trim().toLowerCase(),res=$("#res");
+  if(!q){res.innerHTML='<p class="muted">اكتب اسم الصنف أو كوده في مربع البحث بالأعلى.</p>';return}
+  const r=allP().filter(({p})=>(p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q))&&(!S.st||(S.st==="a"?sum(p)>0:p.inv[S.st]>0)));
+  res.innerHTML=r.length?`<p class="muted">${r.length} نتيجة</p><div class="grid">${r.slice(0,S.lim).map(({p,w})=>`<div class="card pcard" data-p="${p.id}" data-w="${w.id}">${thumb(p)}<div class="pad"><h3>${esc(p.name)}</h3><div class="code">${esc(p.code)}</div><small>${esc(w.name)}${catName(p,w)?" · "+esc(catName(p,w)):""}</small>${inv(p)}</div></div>`).join("")}</div>${r.length>S.lim?`<p class="c"><button id="more">عرض المزيد (${r.length-S.lim})</button></p>`:""}`:'<p class="muted">لا توجد نتائج مطابقة.</p>';
+  res.onclick=e=>{
+    if(e.target.closest("#more")){S.lim+=48;slist();return}
+    const c=e.target.closest("[data-p]");if(!c)return;
+    const w=db.whs.find(x=>x.id===c.dataset.w);open(w.prods.find(p=>p.id===c.dataset.p),w);
+  };
+}
 function home(){
   $("#upd").textContent="";
   app.innerHTML=db.whs.length?`<h2>المستودعات</h2><div class="grid">${db.whs.map(w=>{const c=w.prods.find(p=>p.imgs[0]);return `<a class="card" href="#/w/${w.id}">${c?thumb(c):'<div class="noimg">📦</div>'}<div class="pad"><h3>${esc(w.name)}</h3><span class="muted">${w.prods.length} صنف · ${w.cats.length} مجموعة</span></div></a>`}).join("")}</div>`:'<div class="card pad"><h3>لا توجد بيانات حالياً</h3><p class="muted">سيتم عرض المستودعات هنا فور إضافتها.</p></div>';
@@ -49,10 +74,20 @@ function wpage(){app.onclick=null;
   list();
 }
 
+function cats(){
+  const c=$("#chips"),items=[["","الكل",W.prods.length],...W.cats.map(x=>[x.id,x.name,W.prods.filter(p=>p.cat===x.id).length])];
+  c.className="chips";
+  c.innerHTML=items.map(([id,n,k])=>`<button class="chip ${f.cat===id?"on":""}" data-c="${id}">${esc(n)} <small>${k}</small></button>`).join("");
+  c.onclick=e=>{const b=e.target.closest("[data-c]");if(b){f.cat=b.dataset.c;f.lim=48;list()}};
+  if(c.scrollWidth>c.clientWidth+1){
+    c.className="";
+    c.innerHTML=`<select id="cs" class="catsel">${items.map(([id,n,k])=>`<option value="${id}" ${f.cat===id?"selected":""}>${esc(n)} (${k})</option>`).join("")}</select>`;
+    $("#cs").onchange=e=>{f.cat=e.target.value;f.lim=48;list()};
+  }
+}
 function list(){
   const q=f.q.trim().toLowerCase();
-  $("#chips").innerHTML=[["","الكل",W.prods.length],...W.cats.map(c=>[c.id,c.name,W.prods.filter(p=>p.cat===c.id).length])].map(([id,n,k])=>`<button class="chip ${f.cat===id?"on":""}" data-c="${id}">${esc(n)} <small>${k}</small></button>`).join("");
-  $("#chips").onclick=e=>{const b=e.target.closest("[data-c]");if(b){f.cat=b.dataset.c;f.lim=48;list()}};
+  cats();
   const r=W.prods.filter(p=>(!q||p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q))&&(!f.cat||p.cat===f.cat)&&(!f.st||(f.st==="a"?sum(p)>0:p.inv[f.st]>0)));
   $("#res").innerHTML=r.length?`<div class="grid">${r.slice(0,f.lim).map(p=>`<div class="card pcard" data-p="${p.id}">${thumb(p)}<div class="pad"><h3>${esc(p.name)}</h3><div class="code">${esc(p.code)}</div><small>${esc(catName(p))}</small>${inv(p)}</div></div>`).join("")}</div>${r.length>f.lim?`<p class="c"><button id="more">عرض المزيد (${r.length-f.lim})</button></p>`:""}`:'<p class="muted">لا توجد نتائج مطابقة.</p>';
   $("#res").onclick=e=>{
@@ -61,11 +96,11 @@ function list(){
   };
 }
 
-function open(p){
+function open(p,w=W){
   let i=0;const d=$("#dlg"),n=p.imgs.length;
   const go=k=>{i=(i+k+n)%n;draw()};
   function draw(){
-    d.innerHTML=`<button class="x" id="x">✕</button>${n?`<div class="main"><img id="big" src="/api/img/${p.imgs[i]}" alt="">${n>1?'<button class="nav l" id="nx">‹</button><button class="nav r" id="pv">›</button>':""}</div>${n>1?`<div class="thumbs">${p.imgs.map((m,k)=>`<img data-k="${k}" class="${k===i?"on":""}" src="/api/img/${m}" alt="">`).join("")}</div>`:""}`:'<div class="noimg big">بدون صورة</div>'}<div class="pad"><h2>${esc(p.name)}</h2><div class="code">${esc(p.code)}</div><p class="muted">${esc(catName(p)||"بدون مجموعة")}</p>${p.desc?`<p>${esc(p.desc)}</p>`:""}${inv(p,1)}</div><div class="lb" id="lb" hidden><img src="${n?"/api/img/"+p.imgs[i]:""}" alt=""></div>`;
+    d.innerHTML=`<button class="x" id="x">✕</button>${n?`<div class="main"><img id="big" src="/api/img/${p.imgs[i]}" alt="">${n>1?'<button class="nav l" id="nx">‹</button><button class="nav r" id="pv">›</button>':""}</div>${n>1?`<div class="thumbs">${p.imgs.map((m,k)=>`<img data-k="${k}" class="${k===i?"on":""}" src="/api/img/${m}" alt="">`).join("")}</div>`:""}`:'<div class="noimg big">بدون صورة</div>'}<div class="pad"><h2>${esc(p.name)}</h2><div class="code">${esc(p.code)}</div><p class="muted">${esc(w.name)} · ${esc(catName(p,w)||"بدون مجموعة")}</p>${p.desc?`<p>${esc(p.desc)}</p>`:""}${inv(p,1)}</div><div class="lb" id="lb" hidden><img src="${n?"/api/img/"+p.imgs[i]:""}" alt=""></div>`;
     $("#x").onclick=()=>d.close();
     if(n){
       $("#big").onclick=()=>$("#lb").hidden=false;
